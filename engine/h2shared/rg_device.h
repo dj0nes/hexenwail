@@ -43,6 +43,7 @@ void	RG_SetVSync (int vsync);		/* vid_vsync: 0 off, 1 on, -1 adaptive */
 /* Replaces SDL_GL_SwapWindow: submit the frame, and with `show` blit it to
  * the swapchain.  Called every frame, shown or not. */
 void	RG_EndFrame (qboolean show);
+qboolean RG_ReadSceneRGBA (int width, int height, byte *pixels);
 void	RG_Status (void);		/* renderer_status lines */
 const char *RG_DriverName (void);
 

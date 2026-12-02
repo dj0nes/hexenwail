@@ -1,7 +1,7 @@
 /* rg_shader.c -- SDL_GPU backend: shaders and programs (#340 P1c)
  *
  * A program is an rprog_id_t (gl_progid.h).  Here it becomes one
- * SDL_GPUShader per stage, created from the stage's offline Vulkan SPIR-V
+ * SDL_GPUShader per stage, created from offline SPIR-V or Metal source
  * with the resource counts gl_progid_refl.h carries, and a GL-shaped name
  * the renderer binds with R_UseProgram like any other program.
  *
@@ -23,7 +23,9 @@
  * with -- the drift embedding exists to rule out -- and behind it they could
  * never be reached, since the table always has the probe blob.
  *
- * Each blob is reflected here as it loads: the sampler and uniform-block
+ * On Metal, the corresponding <blob>.msl is loaded from the same source.
+ * The SPIR-V remains the reflection source for both backends. Each blob is
+ * reflected here as it loads: the sampler and uniform-block
  * bindings, with their names, read from the SPIR-V itself.  The sampler and
  * uniform-buffer counts are checked against gl_progid_refl.h, which the
  * binary was built with; an override directory from another build fails that
@@ -454,6 +456,33 @@ static const void *RG_LoadBlob (const char *blob, size_t *size, void **owned)
 	return e->code;
 }
 
+#ifdef RG_HAS_MSL
+/* SPIR-V remains the reflection source; MSL is the code submitted to Metal. */
+static const void *RG_LoadMsl (const char *blob, size_t *size, void **owned)
+{
+	char path[MAX_OSPATH];
+	int i;
+
+	*owned = NULL;
+	if (rg_spv_fromdir)
+	{
+		q_snprintf (path, sizeof(path), "%s/%s.msl", rg_spvdir, blob);
+		*owned = SDL_LoadFile (path, size);
+		if (!*owned)
+			Con_Printf ("SDL_GPU: cannot read %s (%s)\n", path, SDL_GetError ());
+		return *owned;
+	}
+	for (i = 0; i < rg_msl_count; i++)
+		if (!strcmp (rg_msl[i].name, blob))
+		{
+			*size = rg_msl[i].size;
+			return rg_msl[i].code;
+		}
+	Con_Printf ("SDL_GPU: %s.msl is not in the embedded table\n", blob);
+	return NULL;
+}
+#endif
+
 /* Reflect a stage and hold it to the counts this binary was built with. */
 static qboolean RG_CheckStage (rprog_id_t id, int stage, const void *code, size_t size,
 			       int sampler_set, int ubo_set, rgstage_t *out)
@@ -536,11 +565,27 @@ static SDL_GPUShader *RG_MakeShader (rprog_id_t id, int stage, SDL_GPUShaderStag
 		SDL_free (owned);
 		return NULL;
 	}
+#ifdef RG_HAS_MSL
+	if (SDL_GetGPUShaderFormats (rg_dev) & SDL_GPU_SHADERFORMAT_MSL)
+	{
+		SDL_free (owned);
+		code = RG_LoadMsl (blob, &size, &owned);
+		if (!code)
+			return NULL;
+	}
+#endif
 	SDL_zero (ci);
 	ci.code = (const Uint8 *) code;
 	ci.code_size = size;
 	ci.entrypoint = "main";
 	ci.format = SDL_GPU_SHADERFORMAT_SPIRV;
+#ifdef RG_HAS_MSL
+	if (SDL_GetGPUShaderFormats (rg_dev) & SDL_GPU_SHADERFORMAT_MSL)
+	{
+		ci.format = SDL_GPU_SHADERFORMAT_MSL;
+		ci.entrypoint = "main0";
+	}
+#endif
 	ci.stage = kind;
 	ci.num_samplers = refl->samplers;
 	ci.num_storage_textures = refl->ro_storage_textures;
@@ -571,11 +616,27 @@ static SDL_GPUComputePipeline *RG_MakeCompute (rprog_id_t id, rgstage_t *out)
 		SDL_free (owned);
 		return NULL;
 	}
+#ifdef RG_HAS_MSL
+	if (SDL_GetGPUShaderFormats (rg_dev) & SDL_GPU_SHADERFORMAT_MSL)
+	{
+		SDL_free (owned);
+		code = RG_LoadMsl (blob, &size, &owned);
+		if (!code)
+			return NULL;
+	}
+#endif
 	SDL_zero (ci);
 	ci.code = (const Uint8 *) code;
 	ci.code_size = size;
 	ci.entrypoint = "main";
 	ci.format = SDL_GPU_SHADERFORMAT_SPIRV;
+#ifdef RG_HAS_MSL
+	if (SDL_GetGPUShaderFormats (rg_dev) & SDL_GPU_SHADERFORMAT_MSL)
+	{
+		ci.format = SDL_GPU_SHADERFORMAT_MSL;
+		ci.entrypoint = "main0";
+	}
+#endif
 	ci.num_samplers = refl->samplers;
 	ci.num_readonly_storage_textures = refl->ro_storage_textures;
 	ci.num_readonly_storage_buffers = refl->ro_storage_buffers;

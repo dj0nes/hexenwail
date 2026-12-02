@@ -29,6 +29,16 @@ typedef struct {
 	size_t		size;		/* in bytes */
 } rg_spirv_t;
 
+#ifdef RG_HAS_MSL
+typedef struct {
+	const char *name;
+	const unsigned char *code;
+	size_t size;
+} rg_msl_t;
+extern const rg_msl_t rg_msl[];
+extern const int rg_msl_count;
+#endif
+
 extern const rg_spirv_t	rg_spirv[];
 extern const int	rg_spirv_count;
 

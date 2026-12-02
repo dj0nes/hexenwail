@@ -29,6 +29,7 @@ qboolean	rg_active = false;
 
 SDL_GPUDevice		*rg_dev;
 SDL_Window		*rg_win;
+static qboolean rg_has_swapchain;
 static SDL_GPUPresentMode	rg_present_mode = SDL_GPU_PRESENTMODE_VSYNC;
 static float		rg_clear[3] = { 0.25f, 0.5f, 0.75f };
 
@@ -151,7 +152,11 @@ static void RG_Unrouted_f (void)
 
 qboolean RG_Requested (void)
 {
+#ifdef __APPLE__
+	return true;
+#else
 	return COM_CheckParm ("-gpu") != 0;
+#endif
 }
 
 void RG_Init (void)
@@ -215,9 +220,16 @@ qboolean RG_CreateDevice (SDL_Window *window, int vsync)
 	software = gpu_allow_software.integer != 0;
 
 	props = SDL_CreateProperties ();
-	/* SPIR-V only for now: it is the one format the offline gate builds and
-	 * checks for every stage.  DXIL / MSL blobs come with P7. */
+	/* The embedded SPIR-V remains the reflection source on every driver.
+	 * Apple builds also embed native Metal shader sources. */
+#ifdef __APPLE__
+	SDL_SetStringProperty (props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, "metal");
+#else
 	SDL_SetBooleanProperty (props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);
+#endif
+#ifdef RG_HAS_MSL
+	SDL_SetBooleanProperty (props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_MSL_BOOLEAN, true);
+#endif
 	SDL_SetBooleanProperty (props, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, debug);
 	SDL_SetBooleanProperty (props, SDL_PROP_GPU_DEVICE_CREATE_PREFERLOWPOWER_BOOLEAN, false);
 	SDL_SetBooleanProperty (props,
@@ -230,7 +242,9 @@ qboolean RG_CreateDevice (SDL_Window *window, int vsync)
 				software ? "" : "; software drivers are refused unless gpu_allow_software is 1");
 		return false;
 	}
-	if (!SDL_ClaimWindowForGPUDevice (rg_dev, window))
+	/* Offscreen tests render the production scene texture without a drawable. */
+	rg_has_swapchain = !COM_CheckParm ("-gpu-offscreen");
+	if (rg_has_swapchain && !SDL_ClaimWindowForGPUDevice (rg_dev, window))
 	{
 		Con_SafePrintf ("SDL_GPU: cannot claim the window (%s)\n", SDL_GetError ());
 		SDL_DestroyGPUDevice (rg_dev);
@@ -245,9 +259,10 @@ qboolean RG_CreateDevice (SDL_Window *window, int vsync)
 	RG_Shader_Init ();
 	if (!RG_ShaderSource ())
 	{
-		Con_SafePrintf ("SDL_GPU: no SPIR-V shaders (the embedded table has no s2d.vert, and "
+		Con_SafePrintf ("SDL_GPU: no shaders (the embedded table has no s2d.vert, and "
 				"no -gpushaders <dir> holding s2d.vert.vk.spv was given)\n");
-		SDL_ReleaseWindowFromGPUDevice (rg_dev, window);
+		if (rg_has_swapchain)
+			SDL_ReleaseWindowFromGPUDevice (rg_dev, window);
 		SDL_DestroyGPUDevice (rg_dev);
 		rg_dev = NULL;
 		rg_win = NULL;
@@ -273,7 +288,7 @@ qboolean RG_CreateDevice (SDL_Window *window, int vsync)
  * as SDL_GL_SetSwapInterval does on the GL path. */
 void RG_SetVSync (int vsync)
 {
-	if (!rg_dev || !rg_win)
+	if (!rg_dev || !rg_win || !rg_has_swapchain)
 		return;
 	rg_present_mode = RG_PickPresentMode (vsync);
 	if (!SDL_SetGPUSwapchainParameters (rg_dev, rg_win,
@@ -297,7 +312,7 @@ void RG_Shutdown (void)
 	RG_Shader_Shutdown ();
 	RG_Res_Shutdown ();
 	RG_Buf_Shutdown ();
-	if (rg_win)
+	if (rg_win && rg_has_swapchain)
 		SDL_ReleaseWindowFromGPUDevice (rg_dev, rg_win);
 	SDL_DestroyGPUDevice (rg_dev);
 	rg_dev = NULL;
@@ -316,7 +331,7 @@ void RG_EndFrame (qboolean show)
 {
 	if (!rg_dev)
 		return;
-	RG_Frame_End (show);
+	RG_Frame_End (show && rg_has_swapchain);
 }
 
 void RG_Status (void)
@@ -329,7 +344,7 @@ void RG_Status (void)
 
 	Con_Printf ("[RENDERER] SDL_GPU driver=%s device=%s present=%s swapchain=%s\n",
 		    RG_DriverName (), name, RG_PresentModeName (rg_present_mode),
-		    rg_dev ? "SDR" : "none");
+		    rg_win && rg_has_swapchain ? "SDR" : "none");
 	Con_Printf ("[RENDERER] SDL_GPU P4a-1: 2D, world, brush and alias models, the stencilled sky, liquids, "
 		    "particles, sprites, glows, fog and mirrors drawn (the post-process chain routed, still off), the world, "
 		    "brush models, sky pre-pass and alias meshes from their vertex buffers, instanced and "

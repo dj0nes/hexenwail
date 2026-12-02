@@ -3007,6 +3007,7 @@ const EINVAL: c_int = 22;
 
 #[cfg(unix)]
 extern "C" {
+    #[cfg_attr(target_vendor = "apple", link_name = "__error")]
     fn __errno_location() -> *mut c_int;
 }
 #[cfg(windows)]

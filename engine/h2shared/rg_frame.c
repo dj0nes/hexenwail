@@ -1141,6 +1141,64 @@ static void RGF_Submit (void)
 		SDL_ReleaseGPUBuffer (rg_dev, rgf_retired_bufs[--rgf_numretired_bufs]);
 }
 
+/* The scene has the same bottom-up RGBA layout as a GL screenshot. Read
+ * the last submitted scene so a console capture needs no window-server API. */
+qboolean RG_ReadSceneRGBA (int width, int height, byte *pixels)
+{
+	SDL_GPUTransferBufferCreateInfo info;
+	SDL_GPUTextureRegion source;
+	SDL_GPUTextureTransferInfo dest;
+	SDL_GPUTransferBuffer *buffer;
+	SDL_GPUCommandBuffer *cmd;
+	SDL_GPUCopyPass *copy;
+	SDL_GPUFence *fence;
+	void *mapped;
+	qboolean ok = false;
+
+	if (!rgf_color || width != rgf_tw || height != rgf_th ||
+	    width <= 0 || height <= 0 || (Uint64)width * height > SDL_MAX_UINT32 / 4)
+		return false;
+
+	SDL_zero (info);
+	info.size = (Uint32)width * height * 4;
+	info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+	buffer = SDL_CreateGPUTransferBuffer (rg_dev, &info);
+	if (!buffer)
+		return false;
+
+	cmd = SDL_AcquireGPUCommandBuffer (rg_dev);
+	if (cmd)
+	{
+		SDL_zero (source);
+		source.texture = rgf_color;
+		source.w = width;
+		source.h = height;
+		source.d = 1;
+		SDL_zero (dest);
+		dest.transfer_buffer = buffer;
+		copy = SDL_BeginGPUCopyPass (cmd);
+		SDL_DownloadFromGPUTexture (copy, &source, &dest);
+		SDL_EndGPUCopyPass (copy);
+		fence = SDL_SubmitGPUCommandBufferAndAcquireFence (cmd);
+		if (fence)
+		{
+			if (SDL_WaitForGPUFences (rg_dev, true, &fence, 1))
+			{
+				mapped = SDL_MapGPUTransferBuffer (rg_dev, buffer, false);
+				if (mapped)
+				{
+					memcpy (pixels, mapped, info.size);
+					SDL_UnmapGPUTransferBuffer (rg_dev, buffer);
+					ok = true;
+				}
+			}
+			SDL_ReleaseGPUFence (rg_dev, fence);
+		}
+	}
+	SDL_ReleaseGPUTransferBuffer (rg_dev, buffer);
+	return ok;
+}
+
 void RG_Frame_Flush (void)
 {
 	RGF_EndSegment ();

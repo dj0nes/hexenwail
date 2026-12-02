@@ -5,8 +5,8 @@
 #   cmake -DSPV_DIR=<dir> -DCROSS_DIR=<dir> -DSHADERCROSS=<shadercross> \
 #         -P CrossCompileShaders.cmake
 #
-# Nothing in the engine consumes the .dxil/.msl yet; the SDL_GPU backend is
-# what will.  Until then this is a correctness check with a byproduct: the
+# Metal builds embed the MSL output. The full optional cross-compile also
+# produces DXIL and reflection JSON as a correctness check: the
 # reflection JSON records exactly which descriptor sets each stage uses, so a
 # shader that declares a sampler in the wrong set for its stage fails here
 # rather than in the backend -- that is what caught the composite fragment
@@ -23,6 +23,7 @@
 # metallib are out of scope (#448): DXBC is the legacy
 # D3D11 format and metallib needs the Metal toolchain.
 #
+# Set MSL_ONLY=ON to generate only the Metal sources for the client build.
 # Do not pass -c/--cull: culling changes the reflection output, and the JSON
 # is supposed to describe the shader as the backend will see it.
 
@@ -54,7 +55,12 @@ foreach(spv ${VK_SPV})
         math(EXPR failed "${failed} + 1")
         continue()
     endif()
-    foreach(dest DXIL MSL JSON)
+    if(MSL_ONLY)
+        set(destinations MSL)
+    else()
+        set(destinations DXIL MSL JSON)
+    endif()
+    foreach(dest ${destinations})
         string(TOLOWER "${dest}" ext)
         set(destopts)
         if(dest STREQUAL "MSL")
@@ -76,7 +82,11 @@ foreach(spv ${VK_SPV})
 endforeach()
 
 if(failed EQUAL 0)
-    message(STATUS "CrossCompileShaders: ${total} cross-compiles -> DXIL/MSL/JSON")
+    if(MSL_ONLY)
+        message(STATUS "CrossCompileShaders: ${total} cross-compiles -> MSL")
+    else()
+        message(STATUS "CrossCompileShaders: ${total} cross-compiles -> DXIL/MSL/JSON")
+    endif()
 else()
     message(FATAL_ERROR "CrossCompileShaders: ${failed} of ${total} cross-compiles failed")
 endif()

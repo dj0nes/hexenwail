@@ -1596,7 +1596,11 @@ static qboolean VID_SetMode (int modenum)
 #ifdef USE_SDL_GPU
 		/* SDL_ClaimWindowForGPUDevice wants a window no GL owns. */
 		if (vid_gpu_try)
+		{
 			wflags &= ~SDL_WINDOW_OPENGL;
+			if (COM_CheckParm ("-gpu-offscreen"))
+				wflags |= SDL_WINDOW_HIDDEN;
+		}
 #endif
 		if (vid_borderless.integer && vid_config_fscr.integer == 0)
 			wflags |= SDL_WINDOW_BORDERLESS;
@@ -1720,6 +1724,9 @@ static qboolean VID_SetMode (int modenum)
 		vid_gpu_try = false;	/* one attempt per process: restart-only (#340) */
 		if (!RG_CreateDevice(window, vid_vsync.integer))
 		{
+#ifdef __APPLE__
+			Sys_Error ("SDL_GPU Metal initialization failed; no supported renderer is available");
+#else
 			/* Not fatal: the GL renderer is the shipping one, so a box
 			 * without a usable SDL_GPU device still plays. */
 			Con_SafePrintf ("SDL_GPU unavailable, falling back to OpenGL\n");
@@ -1731,6 +1738,7 @@ static qboolean VID_SetMode (int modenum)
 #endif
 			in_mode_set = false;
 			return VID_SetMode (modenum);
+#endif
 		}
 	}
 	if (!R_GPU())
@@ -1779,7 +1787,12 @@ static qboolean VID_SetMode (int modenum)
 	// setup the effective console width
 	VID_ConWidth(modenum);
 
-	SDL_GL_GetAttribute(SDL_GL_BUFFER_SIZE, &i);
+#ifdef USE_SDL_GPU
+	if (R_GPU())
+		i = 32;  /* RGBA8 scene target, no current GL context to query */
+	else
+#endif
+		SDL_GL_GetAttribute(SDL_GL_BUFFER_SIZE, &i);
 	Con_SafePrintf ("Video Mode Set : %dx%dx%d\n", modelist[modenum].width, modelist[modenum].height, i);
 	if (multisample)
 	{

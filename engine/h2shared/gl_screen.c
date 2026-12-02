@@ -65,6 +65,9 @@
 
 #include "quakedef.h"
 #include "gl_postprocess.h"
+#ifdef USE_SDL_GPU
+#include "rg_device.h"
+#endif
 #include "gl_shader.h"
 #include "gl_pipeline.h"
 #include "gl_vbo.h"
@@ -1817,8 +1820,22 @@ static void SCR_TakeScreenShot (const char *ext, int quality)
 	rgba = (byte *) malloc((size_t)npix * 4);
 	if (!rgba) { Con_Printf("Screenshot: out of memory\n"); return; }
 
-	glPixelStorei_fp (GL_PACK_ALIGNMENT, 1);
-	glReadPixels_fp (glx, gly, glwidth, glheight, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+#ifdef USE_SDL_GPU
+	if (R_GPU ())
+	{
+		if (!RG_ReadSceneRGBA (glwidth, glheight, rgba))
+		{
+			Con_Printf ("Screenshot: GPU readback failed (%s)\n", SDL_GetError ());
+			free (rgba);
+			return;
+		}
+	}
+	else
+#endif
+	{
+		glPixelStorei_fp (GL_PACK_ALIGNMENT, 1);
+		glReadPixels_fp (glx, gly, glwidth, glheight, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+	}
 
 	if (!q_strcasecmp(ext, "tga"))
 	{

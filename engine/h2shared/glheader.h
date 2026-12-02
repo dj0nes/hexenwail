@@ -25,6 +25,15 @@
 #include <windows.h>
 #include <GL/gl.h>
 
+#elif defined(HEXENWAIL_TVOS)
+/* The shared renderer still uses GL types and constants through its null
+ * dispatch table. SDL ships those declarations even though tvOS has no GL
+ * driver; no GL symbols are linked or called on the SDL_GPU path. */
+#include <SDL3/SDL_platform.h>
+#undef SDL_PLATFORM_IOS
+#include <SDL3/SDL_opengl.h>
+#define SDL_PLATFORM_IOS 1
+
 #elif defined(PLATFORM_OSX)
 #include <OpenGL/gl.h>
 

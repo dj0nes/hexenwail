@@ -26,6 +26,11 @@
 #include "userdir.h"
 #include "debuglog.h"
 
+#ifdef HEXENWAIL_TVOS
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#endif
+
 #include <errno.h>
 #include <unistd.h>
 #if DO_USERDIRS
@@ -744,6 +749,7 @@ int main (int argc, char **argv)
 {
 	int			i;
 
+
 	PrintVersion();
 
 	if (argc > 1)
@@ -774,13 +780,30 @@ int main (int argc, char **argv)
 	host_parms = &parms;
 
 	memset (cwd, 0, sizeof(cwd));
+#ifdef HEXENWAIL_TVOS
+	{
+		const char *base = SDL_GetBasePath();
+		if (!base || q_strlcpy(cwd, base, sizeof(cwd)) >= sizeof(cwd))
+			Sys_Error ("Could not determine bundle resource directory");
+	}
+#else
 	if (Sys_GetBasedir(argv[0], cwd, sizeof(cwd)) != 0)
 		Sys_Error ("Couldn't determine current directory");
+#endif
 
 #if DO_USERDIRS
 	memset (userdir, 0, sizeof(userdir));
+#ifdef HEXENWAIL_TVOS
+	{
+		char *pref = SDL_GetPrefPath("Hexenwail", "Hexenwail");
+		if (!pref || q_strlcpy(userdir, pref, sizeof(userdir)) >= sizeof(userdir))
+			Sys_Error ("Could not determine tvOS cache directory");
+		SDL_free(pref);
+	}
+#else
 	if (Sys_GetUserdir(userdir, sizeof(userdir)) != 0)
 		Sys_Error ("Couldn't determine userspace directory");
+#endif
 	Sys_mkdir(userdir, true);
 	parms.userdir = userdir;
 #endif

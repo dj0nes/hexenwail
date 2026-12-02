@@ -250,6 +250,7 @@ mod imp {
             fn htonl(v: u32) -> u32;
             fn fcntl(fd: c_int, cmd: c_int, arg: c_int) -> c_int;
             fn close(fd: c_int) -> c_int;
+            #[cfg_attr(target_vendor = "apple", link_name = "__error")]
             fn __errno_location() -> *mut c_int;
             fn strerror(errnum: c_int) -> *mut c_char;
             fn select(
