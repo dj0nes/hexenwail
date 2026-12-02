@@ -554,7 +554,10 @@ void BGM_PlayMIDIorMusic (const char *filename)
 		default:
 			bgmstream = S_CodecOpenStreamType(tmp, type, bgmloop);
 			if (bgmstream)
-				return;		/* success */
+			{
+				Con_DPrintf("BGM: playing %s\n", tmp);
+				return;
+			}
 		}
 		Con_Printf("Couldn't handle music file %s\n", tmp);
 	}

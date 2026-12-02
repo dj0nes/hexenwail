@@ -121,6 +121,11 @@ Sys_SDLInit — call early from platform main()
 */
 void Sys_SDLInit (void)
 {
+#ifdef HEXENWAIL_TVOS
+	/* A Siri Remote otherwise appears as the first gamepad and occupies the
+	 * single active pad slot. Let SDL send its navigation as keyboard input. */
+	SDL_SetHint (SDL_HINT_TV_REMOTE_AS_JOYSTICK, "0");
+#endif
 	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_EVENTS))
 		Sys_Error("SDL failed to initialize: %s", SDL_GetError());
 }
