@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+bin=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+profile="$HOME/Library/Application Support/Hexenwail"
+if [ ! -f "$profile/data1/config.cfg" ]; then
+    set -- -window -width 1280 -height 800 "$@"
+fi
+exec "$bin/hexenwail" -gpu -basedir "$bin/../Resources" -userdir "$profile" +playerclass 1 +map demo1 "$@"

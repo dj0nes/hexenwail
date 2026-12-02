@@ -57,3 +57,6 @@ engine/build*/
 # self-checks do) leaves a bytecode cache behind.
 __pycache__/
 *.pyc
+
+# Apple build outputs and the detached source worktree apple/build-apple.sh compiles.
+/build/
