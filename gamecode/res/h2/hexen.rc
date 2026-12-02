@@ -6,6 +6,7 @@ exec default.cfg
 
 // load the last saved configuration
 exec config.cfg
+upgrade_pad_inventory
 
 // run a user script file if present
 exec autoexec.cfg

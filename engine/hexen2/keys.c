@@ -54,6 +54,7 @@ static qboolean	menubound_default[MAX_KEYS];
 static qboolean	keydown[MAX_KEYS];
 static double	key_lastdown[MAX_KEYS];	// realtime timestamp of last key-down for each key
 static qboolean	key_doubletap_active[MAX_KEYS]; // true if doublebinding +cmd is currently active
+static cvar_t	pad_inventory_binds_version = {"pad_inventory_binds_version", "0", CVAR_ARCHIVE};
 static cvar_t	key_doubletap_time = {"key_doubletap_time", "0.4", CVAR_ARCHIVE};
 
 typedef struct
@@ -176,6 +177,10 @@ static keyname_t keynames[] =
 	{"GP_RTHUMB", K_GP_RTHUMB},
 	{"GP_BACK", K_GP_BACK},
 	{"GP_START", K_GP_START},
+	{"GP_DPAD_UP", K_GP_DPAD_UP},
+	{"GP_DPAD_DOWN", K_GP_DPAD_DOWN},
+	{"GP_DPAD_LEFT", K_GP_DPAD_LEFT},
+	{"GP_DPAD_RIGHT", K_GP_DPAD_RIGHT},
 
 	{"GP_A_ALT", K_GP_A_ALT},
 	{"GP_B_ALT", K_GP_B_ALT},
@@ -1173,6 +1178,20 @@ void Key_WriteBindings (FILE *f)
 }
 
 
+/* Older config files lose the D-pad bindings when they execute unbindall. */
+static void Key_UpgradePadInventory_f (void)
+{
+	if (pad_inventory_binds_version.integer >= 1)
+		return;
+	if (!keybindings[K_GP_DPAD_LEFT])
+		Key_SetBinding (K_GP_DPAD_LEFT, "invleft");
+	if (!keybindings[K_GP_DPAD_RIGHT])
+		Key_SetBinding (K_GP_DPAD_RIGHT, "invright");
+	if (keybindings[K_GP_X] && !strcmp(keybindings[K_GP_X], "impulse 23"))
+		Key_SetBinding (K_GP_X, "invuse");
+	Cvar_SetValueQuick (&pad_inventory_binds_version, 1);
+}
+
 /*
 ===================
 Key_Init
@@ -1271,7 +1290,7 @@ void Key_Init (void)
 	Key_SetBinding (K_GP_LSHOULDER, "impulse 12");	/* prev weapon */
 	Key_SetBinding (K_GP_A, "+jump");
 	Key_SetBinding (K_GP_B, "+crouch");
-	Key_SetBinding (K_GP_X, "impulse 23");		/* use artifact */
+	Key_SetBinding (K_GP_X, "invuse");		/* use artifact */
 	Key_SetBinding (K_GP_Y, "+jump");
 	Key_SetBinding (K_GP_LTHUMB, "impulse 13");	/* lift object */
 	Key_SetBinding (K_GP_RTHUMB, "+altmodifier");	/* hold for second layer */
@@ -1287,6 +1306,8 @@ void Key_Init (void)
 // register our functions
 	Cmd_AddCommand ("bind",Key_Bind_f);
 	Cmd_AddCommand ("unbind",Key_Unbind_f);
+	Cmd_AddCommand ("upgrade_pad_inventory", Key_UpgradePadInventory_f);
+	Cvar_RegisterVariable (&pad_inventory_binds_version);
 	Cmd_AddCommand ("unbindall",Key_Unbindall_f);
 	Cmd_AddCommand ("bind2",Key_Bind2_f);
 	Cmd_AddCommand ("unbind2",Key_Unbind2_f);
